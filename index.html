@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ArtPoser Studio Pro - 2D/3D 动画分镜</title>
+    <style>
+        /* ===== 全局样式 ===== */
+        :root {
+            --bg: #0a0a14;
+            --panel: #1a1a2e;
+            --accent: #ff6b6b;
+            --accent2: #4ecdc4;
+            --text: #eee;
+            --text-dim: #aaa;
+            --border: #2a2a3e;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        button {
+            background: #3a3a5a;
+            color: #fff;
+            border: none;
+            padding: 7px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: background 0.2s, transform 0.1s;
+        }
+        button:hover { background: #4a4a6a; }
+        button:active { transform: scale(0.97); }
+        button.primary { background: var(--accent); color: #1a1a2e; font-weight: bold; }
+        button.primary:hover { background: #ff8c8c; }
+        button.accent2 { background: var(--accent2); color: #1a1a2e; font-weight: bold; }
+        button.accent2:hover { background: #6ee0d8; }
+        .btn-group { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+        input[type="text"], input[type="number"], select, textarea {
+            width: 100%;
+            padding: 7px;
+            background: #12122a;
+            border: 1px solid #333;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 0.85rem;
+        }
+        label { display: block; font-size: 0.8rem; color: var(--text-dim); margin: 5px 0 2px; }
+        .list-container { margin-top: 6px; max-height: 150px; overflow-y: auto; }
+        .list-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px;
+            background: #12122a;
+            border-radius: 6px;
+            margin-bottom: 4px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            min-height: 36px;
+        }
+        .list-item.active { border-color: var(--accent); }
+        .list-item .icon { width: 24px; text-align: center; flex-shrink: 0; }
+        .list-item .name { flex: 1; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .list-item .del-btn { background: none; color: #ff6b6b; padding: 2px 6px; font-size: 0.8rem; flex-shrink: 0; }
+        .list-item .del-btn:hover { background: #3a1a1a; }
+
+        /* ===== 左侧3D画布 ===== */
+        #canvas-container { flex: 1; position: relative; background: #12121e; min-width: 0; }
+        #threeCanvas { width: 100%; height: 100%; display: block; }
+        .overlay { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; color: #ccc; pointer-events: none; z-index: 10; }
+
+        /* ===== 右侧面板 ===== */
+        .panel { width: 560px; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; padding: 12px; gap: 8px; min-width: 0; }
+        h2 { font-size: 1.2rem; color: #fff; margin-bottom: 4px; }
+        .section { background: #1e1e32; border-radius: 10px; padding: 10px; }
+        .section h3 { font-size: 0.95rem; margin-bottom: 8px; color: #ccc; border-bottom: 1px solid #333; padding-bottom: 4px; }
+
+        /* ===== 绘画画布区域 ===== */
+        #drawingSection { display: block; }
+        #drawingCanvas { width: 100%; height: 280px; background: #ffffff; border-radius: 8px; border: 2px solid #333; cursor: crosshair; }
+        .tool-btn { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; padding: 0; border-radius: 6px; background: #2a2a4a; }
+        .tool-btn.active { background: var(--accent); color: #1a1a2e; font-weight: bold; border: 2px solid #fff; }
+
+        /* 颜色选择器 */
+        .color-picker-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .color-preview { width: 45px; height: 45px; border-radius: 8px; border: 2px solid #fff; cursor: pointer; flex-shrink: 0; }
+        .color-sliders { flex: 1; min-width: 120px; }
+        .slider-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+        .slider-row label { width: 55px; font-size: 0.75rem; color: #aaa; margin: 0; }
+        .slider-row input[type="range"] { flex: 1; min-width: 60px; }
+        .slider-row .val { width: 35px; font-size: 0.7rem; color: #ccc; text-align: right; }
+
+        /* ===== 时间轴 ===== */
+        .timeline { background: #12122a; border-radius: 8px; padding: 8px; min-height: 60px; overflow-x: auto; position: relative; }
+        .timeline-track { position: relative; height: 30px; background: #1a1a30; border-radius: 4px; min-width: 400px; }
+        .keyframe-dot { width: 12px; height: 12px; background: var(--accent); border-radius: 50%; cursor: pointer; position: absolute; bottom: 8px; transform: translateX(-50%); border: 2px solid #fff; }
+        .keyframe-dot.active { background: #ffd700; width: 14px; height: 14px; }
+        .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent2); pointer-events: none; z-index: 5; }
+        .timeline-controls { display: flex; gap: 5px; align-items: center; margin-bottom: 6px; }
+        .timeline-controls button { padding: 4px 8px; font-size: 0.75rem; }
+        .onion-skin-toggle { display: flex; align-items: center; gap: 4px; font-size: 0.75rem; color: #ccc; }
+
+        /* ===== 变换面板 ===== */
+        .transform-group { display: flex; align-items: center; gap: 4px; margin-bottom: 3px; }
+        .transform-group label { width: 30px; font-size: 0.75rem; color: #aaa; margin: 0; }
+        .transform-group input[type="range"] { flex: 1; }
+        .transform-group .val { width: 45px; font-size: 0.75rem; color: #ccc; text-align: right; }
+
+        /* 全屏绘画模式 */
+        #fullscreenDrawing { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #000; z-index: 1000; flex-direction: column; }
+        #fullscreenDrawing.active { display: flex; }
+        #fullscreenCanvas { flex: 1; background: #fff; cursor: crosshair; }
+        .fullscreen-header { display: flex; gap: 10px; padding: 10px; background: #1a1a2e; align-items: center; }
+        .fullscreen-header button { white-space: nowrap; }
+    </style>
+</head>
+<body>
+    <!-- 左侧3D场景 -->
+    <div id="canvas-container">
+        <canvas id="threeCanvas"></canvas>
+        <div class="overlay">左键旋转 | 滚轮缩放 | 右键平移 | 点击图层/模型选择</div>
+    </div>
+
+    <!-- 右侧面板 -->
+    <div class="panel">
+        <h2>🎬 ArtPoser Studio Pro</h2>
+
+        <!-- 模式切换 -->
+        <div class="section">
+            <h3>🔀 工作模式</h3>
+            <div class="btn-group">
+                <button id="mode2d" class="primary">✏️ 2D 绘制</button>
+                <button id="mode3d" class="accent2">🎲 3D 空间</button>
+                <button id="fullscreenBtn">🖥 绘画模式</button>
+            </div>
+        </div>
+
+        <!-- 图层管理 -->
+        <div class="section">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h3 style="margin:0;">📑 图层</h3>
+                <button id="addLayer" class="primary" style="padding:4px 8px;font-size:0.8rem;">＋ 添加</button>
+            </div>
+            <div id="layerList" class="list-container"></div>
+        </div>
+
+        <!-- 专业绘画工具 -->
+        <div class="section" id="drawingSection">
+            <h3>🎨 绘画工具</h3>
+            <div class="btn-group" id="brushGroup" style="margin-bottom:6px;"></div>
+
+            <!-- 颜色选择 -->
+            <div class="color-picker-group" style="margin-bottom:6px;">
+                <div class="color-preview" id="colorPreview" style="background:#000;"></div>
+                <div class="color-sliders">
+                    <div class="slider-row">
+                        <label>色相</label>
+                        <input type="range" id="hueSlider" min="0" max="360" value="0">
+                        <span class="val" id="hueVal">0°</span>
+                    </div>
+                    <div class="slider-row">
+                        <label>饱和度</label>
+                        <input type="range" id="satSlider" min="0" max="100" value="0">
+                        <span class="val" id="satVal">0%</span>
+                    </div>
+                    <div class="slider-row">
+                        <label>明度</label>
+                        <input type="range" id="valSlider" min="0" max="100" value="0">
+                        <span class="val" id="valVal">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 画笔参数 -->
+            <div class="slider-row">
+                <label>大小</label>
+                <input type="range" id="brushSize" min="1" max="200" value="10">
+                <span class="val" id="brushSizeVal">10</span>
+            </div>
+            <div class="slider-row">
+                <label>不透明度</label>
+                <input type="range" id="brushOpacity" min="1" max="100" value="100">
+                <span class="val" id="brushOpacityVal">100%</span>
+            </div>
+            <div class="slider-row">
+                <label>流量</label>
+                <input type="range" id="brushFlow" min="1" max="100" value="100">
+                <span class="val" id="brushFlowVal">100%</span>
+            </div>
+            <div class="slider-row">
+                <label>硬度</label>
+                <input type="range" id="brushHardness" min="0" max="100" value="80">
+                <span class="val" id="brushHardnessVal">80%</span>
+            </div>
+
+            <!-- 混合模式 -->
+            <div class="btn-group" style="margin:6px 0;">
+                <select id="blendMode">
+                    <option value="source-over">正常</option>
+                    <option value="multiply">正片叠底</option>
+                    <option value="screen">滤色</option>
+                    <option value="overlay">叠加</option>
+                    <option value="darken">变暗</option>
+                    <option value="lighten">变亮</option>
+                    <option value="color-dodge">颜色减淡</option>
+                    <option value="color-burn">颜色加深</option>
+                    <option value="soft-light">柔光</option>
+                    <option value="hard-light">强光</option>
+                </select>
+            </div>
+
+            <!-- 画布操作 -->
+            <div class="btn-group" style="margin:6px 0;">
+                <button id="undoBtn">↩ 撤销</button>
+                <button id="redoBtn">↪ 重做</button>
+                <button id="clearCanvas">🗑 清空</button>
+                <button id="fillCanvas">🏗 填充</button>
+                <button id="pickColor">🎯 取色</button>
+                <button id="importBrush">🖌 导入笔刷</button>
+                <input type="file" id="brushFile" accept="image/*" style="display:none;">
+            </div>
+
+            <!-- 画布 -->
+            <canvas id="drawingCanvas" width="800" height="500"></canvas>
+        </div>
+
+        <!-- 3D变换面板 -->
+        <div class="section" id="transformSection" style="display:none;">
+            <h3>🔧 3D 变换</h3>
+            <div class="transform-group">
+                <label>X:</label>
+                <input type="range" id="layerPosX" min="-15" max="15" step="0.1" value="0">
+                <span class="val" id="layerPosXVal">0.0</span>
+            </div>
+            <div class="transform-group">
+                <label>Y:</label>
+                <input type="range" id="layerPosY" min="-10" max="15" step="0.1" value="1.5">
+                <span class="val" id="layerPosYVal">1.5</span>
+            </div>
+            <div class="transform-group">
+                <label>Z:</label>
+                <input type="range" id="layerPosZ" min="-20" max="20" step="0.1" value="0">
+                <span class="val" id="layerPosZVal">0.0</span>
+            </div>
+            <div class="transform-group">
+                <label>旋转X:</label>
+                <input type="range" id="layerRotX" min="-180" max="180" step="1" value="0">
+                <span class="val" id="layerRotXVal">0°</span>
+            </div>
+            <div class="transform-group">
+                <label>旋转Y:</label>
+                <input type="range" id="layerRotY" min="-180" max="180" step="1" value="0">
+                <span class="val" id="layerRotYVal">0°</span>
+            </div>
+            <div class="transform-group">
+                <label>旋转Z:</label>
+                <input type="range" id="layerRotZ" min="-180" max="180" step="1" value="0">
+                <span class="val" id="layerRotZVal">0°</span>
+            </div>
+            <div class="transform-group">
+                <label>缩放:</label>
+                <input type="range" id="layerScale" min="0.1" max="8" step="0.1" value="1">
+                <span class="val" id="layerScaleVal">1.0</span>
+            </div>
+            <div class="transform-group">
+                <label>透明度:</label>
+                <input type="range" id="layerOpacity" min="0" max="1" step="0.05" value="1">
+                <span class="val" id="layerOpacityVal">1.0</span>
+            </div>
+            <div class="btn-group">
+                <button id="duplicateLayer">复制</button>
+                <button id="deleteLayer">删除</button>
+            </div>
+        </div>
+
+        <!-- 3D模型导入与操作 -->
+        <div class="section">
+            <h3>📦 3D 模型参考</h3>
+            <div class="btn-group">
+                <button id="importModel" class="accent2">导入模型</button>
+                <input type="file" id="modelFile" accept=".gltf,.glb,.fbx,.obj,.dae,.stl,.ply" style="display:none;">
+                <button id="toggleWireframe">线框</button>
+                <button id="toggleExplode">拆分模式</button>
+                <button id="resetModels">重置位置</button>
+            </div>
+            <p style="font-size:0.7rem;color:#888;margin-top:4px;">支持格式：glTF/GLB, FBX, OBJ, Collada(DAE), STL, PLY</p>
+        </div>
+
+        <!-- 背景颜色设置 -->
+        <div class="section">
+            <h3>🌈 背景颜色</h3>
+            <div class="btn-group">
+                <button class="bg-color-btn" data-color="#1a1a2e" style="background:#1a1a2e;width:30px;height:30px;border-radius:4px;"></button>
+                <button class="bg-color-btn" data-color="#2d2d44" style="background:#2d2d44;width:30px;height:30px;border-radius:4px;"></button>
+                <button class="bg-color-btn" data-color="#ffffff" style="background:#ffffff;width:30px;height:30px;border-radius:4px;"></button>
+                <button class="bg-color-btn" data-color="#000000" style="background:#000000;width:30px;height:30px;border-radius:4px;"></button>
+                <button class="bg-color-btn" data-color="#cccccc" style="background:#cccccc;width:30px;height:30px;border-radius:4px;"></button>
+                <input type="color" id="bgColorPicker" value="#1a1a2e" style="width:40px;height:30px;padding:0;border:none;">
+            </div>
+        </div>
+
+        <!-- 时间轴 -->
+        <div class="section">
+            <h3>⏱ 动画时间轴</h3>
+            <div class="timeline-controls">
+                <button id="addKeyframe">＋ 关键帧</button>
+                <button id="prevKeyframe">◀</button>
+                <button id="nextKeyframe">▶</button>
+                <button id="playAnim" class="primary">▶ 播放</button>
+                <button id="stopAnim">■ 停止</button>
+                <span id="currentTime" style="font-size:0.8rem;color:#aaa;margin-left:6px;">0.0s</span>
+                <div class="onion-skin-toggle">
+                    <input type="checkbox" id="onionSkinToggle">
+                    <label for="onionSkinToggle" style="margin:0;">洋葱皮</label>
+                </div>
+            </div>
+            <div class="timeline" id="timelineContainer">
+                <div class="timeline-track" id="timelineTrack">
+                    <div class="playhead" id="playhead" style="left:0;"></div>
+                </div>
+            </div>
+            <div style="display:flex;gap:5px;margin-top:4px;">
+                <button id="zoomIn">＋放大</button>
+                <button id="zoomOut">－缩小</button>
+                <input type="range" id="timelineZoom" min="0.1" max="5" step="0.1" value="1" style="flex:1;">
+            </div>
+        </div>
+
+        <!-- 导出 -->
+        <div class="section">
+            <h3>💾 导出</h3>
+            <div class="btn-group">
+                <button id="exportPNG">导出当前帧PNG</button>
+                <button id="exportJSON">导出项目JSON</button>
+                <button id="exportSequence">导出序列</button>
+                <button id="exportGIF">导出GIF</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 全屏绘画模式 -->
+    <div id="fullscreenDrawing">
+        <div class="fullscreen-header">
+            <button id="exitFullscreen">✕ 退出</button>
+            <span id="fullscreenLayerName" style="color:#fff;">当前图层：</span>
+            <button id="fullscreenPrevLayer">◀ 上图层</button>
+            <button id="fullscreenNextLayer">下图层 ▶</button>
+            <button id="fullscreenUndo">↩ 撤销</button>
+            <button id="fullscreenRedo">↪ 重做</button>
+        </div>
+        <canvas id="fullscreenCanvas" width="1200" height="800"></canvas>
+    </div>
+
+    <!-- Three.js 导入映射 -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+        import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+        import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+        import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+        import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
+        import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+        // ==================== 场景初始化 ====================
+        const container = document.getElementById('canvas-container');
+        const canvas3d = document.getElementById('threeCanvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a2e);
+
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
+        camera.position.set(3, 3, 8);
+
+        const controls = new OrbitControls(camera, canvas3d);
+        controls.target.set(0, 1.5, 0);
+        controls.update();
+
+        scene.add(new THREE.AmbientLight(0x404060, 0.8));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+        dirLight.position.set(5, 10, 7);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        const groundGeo = new THREE.PlaneGeometry(30, 30);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2a2a3e, roughness: 0.8 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        const gridHelper = new THREE.GridHelper(30, 30, 0x444466, 0x333355);
+        gridHelper.position.y = 0.01;
+        scene.add(gridHelper);
+
+        // ==================== 全局状态 ====================
+        const layers = [];
+        const models3d = [];
+        let selectedLayerId = null;
+        let currentMode = '2d';
+        let currentTime = 0;
+        let playing = false;
+        let timelineZoom = 1;
+        let onionSkinEnabled = false;
+        let explodeMode = false;
+
+        // 绘画状态
+        let isDrawing = false;
+        let lastDrawPos = null;
+        let currentTool = 'brush';
+        let brushColor = '#000000';
+        let brushSize = 10;
+        let brushOpacity = 100;
+        let brushFlow = 100;
+        let brushHardness = 80;
+        let blendMode = 'source-over';
+        let undoStack = [];
+        let redoStack = [];
+        let customBrushImage = null; // 自定义笔刷纹理
+
+        // ==================== 图层系统 ====================
+        function createLayer(name, depth = 0, scale = 1) {
+            const drawingCanvas = document.createElement('canvas');
+            drawingCanvas.width = 800;
+            drawingCanvas.height = 500;
+            const ctx = drawingCanvas.getContext('2d');
+            ctx.fillStyle = 'rgba(255,255,255,0)';
+            ctx.fillRect(0, 0, 800, 500);
+
+            const texture = new THREE.CanvasTexture(drawingCanvas);
+            texture.transparent = true;
+
+            const geometry = new THREE.PlaneGeometry(4, 2.5);
+            const material = new THREE.MeshStandardMaterial({
+                map: texture,
+                transparent: true,
+                side: THREE.DoubleSide,
+                roughness: 0.9,
+                metalness: 0.0,
+                depthWrite: false
+            });
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.set(0, 1.5, depth);
+            mesh.scale.setScalar(scale);
+            mesh.userData.isLayer = true;
+            mesh.userData.layerId = 'layer_' + Date.now() + Math.random().toString(36).substr(2,5);
+            scene.add(mesh);
+
+            const layerData = {
+                id: mesh.userData.layerId,
+                name,
+                drawingCanvas,
+                drawingCtx: ctx,
+                texture,
+                mesh,
+                depth,
+                scale,
+                opacity: 1,
+                visible: true,
+                keyframes: [{ time: 0, imageData: drawingCanvas.toDataURL() }]
+            };
+            layers.push(layerData);
+            updateLayerList();
+            return layerData;
+        }
+
+        function updateLayerList() {
+            const list = document.getElementById('layerList');
+            list.innerHTML = '';
+            layers.forEach(layer => {
+                const item = document.createElement('div');
+                item.className = 'list-item' + (layer.id === selectedLayerId ? ' active' : '');
+                item.innerHTML = `
+                    <span class="icon">📄</span>
+                    <span class="name">${layer.name}</span>
+                    <button class="vis-btn" data-id="${layer.id}">${layer.visible ? '👁️' : '🚫'}</button>
+                    <button class="del-btn" data-id="${layer.id}">✕</button>
+                `;
+                item.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('del-btn') || e.target.classList.contains('vis-btn')) return;
+                    selectLayer(layer.id);
+                });
+                item.querySelector('.vis-btn').addEventListener('click', () => {
+                    layer.visible = !layer.visible;
+                    layer.mesh.visible = layer.visible;
+                    updateLayerList();
+                });
+                item.querySelector('.del-btn').addEventListener('click', () => deleteLayer(layer.id));
+                list.appendChild(item);
+            });
+        }
+
+        function selectLayer(id) {
+            selectedLayerId = id;
+            updateLayerList();
+            const layer = getSelectedLayer();
+            if (!layer) return;
+            document.getElementById('drawingSection').style.display = 'block';
+            document.getElementById('transformSection').style.display = 'block';
+
+            const dCanvas = document.getElementById('drawingCanvas');
+            dCanvas.width = layer.drawingCanvas.width;
+            dCanvas.height = layer.drawingCanvas.height;
+            const ctx = dCanvas.getContext('2d');
+            ctx.clearRect(0, 0, dCanvas.width, dCanvas.height);
+            ctx.drawImage(layer.drawingCanvas, 0, 0);
+
+            // 更新变换面板
+            document.getElementById('layerPosX').value = layer.mesh.position.x;
+            document.getElementById('layerPosY').value = layer.mesh.position.y;
+            document.getElementById('layerPosZ').value = layer.mesh.position.z;
+            document.getElementById('layerRotX').value = THREE.MathUtils.radToDeg(layer.mesh.rotation.x);
+            document.getElementById('layerRotY').value = THREE.MathUtils.radToDeg(layer.mesh.rotation.y);
+            document.getElementById('layerRotZ').value = THREE.MathUtils.radToDeg(layer.mesh.rotation.z);
+            document.getElementById('layerScale').value = layer.mesh.scale.x;
+            document.getElementById('layerOpacity').value = layer.mesh.material.opacity;
+            updateTransformVals();
+            updateTimelineUI();
+            // 清空撤销栈
+            undoStack = [];
+            redoStack = [];
+            pushUndo();
+        }
+
+        function getSelectedLayer() {
+            return layers.find(l => l.id === selectedLayerId) || null;
+        }
+
+        function deleteLayer(id) {
+            const index = layers.findIndex(l => l.id === id);
+            if (index >= 0) {
+                scene.remove(layers[index].mesh);
+                layers.splice(index, 1);
+                if (selectedLayerId === id) {
+                    selectedLayerId = layers.length > 0 ? layers[0].id : null;
+                    if (!selectedLayerId) {
+                        document.getElementById('drawingSection').style.display = 'none';
+                        document.getElementById('transformSection').style.display = 'none';
+                    } else {
+                        selectLayer(selectedLayerId);
+                    }
+                }
+                updateLayerList();
+            }
+        }
+
+        function getLayerIndex(id) {
+            return layers.findIndex(l => l.id === id);
+        }
+
+        function switchLayer(direction) {
+            if (layers.length === 0) return;
+            const idx = getLayerIndex(selectedLayerId);
+            const newIdx = (idx + direction + layers.length) % layers.length;
+            selectLayer(layers[newIdx].id);
+        }
+
+        // ==================== 专业绘画引擎 ====================
+        const drawingCanvas = document.getElementById('drawingCanvas');
+        const drawingCtx = drawingCanvas.getContext('2d');
+        const fullscreenCanvas = document.getElementById('fullscreenCanvas');
+        const fullscreenCtx = fullscreenCanvas.getContext('2d');
+
+        function pushUndo() {
+            const layer = getSelectedLayer();
+            if (layer) {
+                undoStack.push(layer.drawingCanvas.toDataURL());
+                if (undoStack.length > 50) undoStack.shift();
+                redoStack = [];
+            }
+        }
+
+        function undo() {
+            const layer = getSelectedLayer();
+            if (!layer || undoStack.length === 0) return;
+            redoStack.push(layer.drawingCanvas.toDataURL());
+            const imageData = undoStack.pop();
+            const img = new Image();
+            img.onload = () => {
+                layer.drawingCtx.clearRect(0, 0, layer.drawingCanvas.width, layer.drawingCanvas.height);
+                layer.drawingCtx.drawImage(img, 0, 0);
+                layer.texture.needsUpdate = true;
+                // 更新显示画布
+                const dCtx = drawingCanvas.getContext('2d');
+                dCtx.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
+                dCtx.drawImage(img, 0, 0);
+                if (fullscreenDrawing.classList.contains('active')) {
+                    fullscreenCtx.clearRect(0, 0, fullscreenCanvas.width, fullscreenCanvas.height);
+                    fullscreenCtx.drawImage(img, 0, 0);
+                }
+            };
+            img.src = imageData;
+        }
+
+        function redo() {
+            const layer = getSelectedLayer();
+            if (!layer || redoStack.length === 0) return;
+            undoStack.push(layer.drawingCanvas.toDataURL());
+            const imageData = redoStack.pop();
+            const img = new Image();
+            img.onload = () => {
+                layer.drawingCtx.clearRect(0, 0, layer.drawingCanvas.width, layer.drawingCanvas.height);
+                layer.drawingCtx.drawImage(img, 0, 0);
+                layer.texture.needsUpdate = true;
+                const dCtx = drawingCanvas.getContext('2d');
+                dCtx.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
+                dCtx.drawImage(img, 0, 0);
+                if (fullscreenDrawing.classList.contains('active')) {
+                    fullscreenCtx.clearRect(0, 0, fullscreenCanvas.width, fullscreenCanvas.height);
+                    fullscreenCtx.drawImage(img, 0, 0);
+                }
+            };
+            img.src = imageData;
+        }
+
+        function getCanvasPos(e, canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+        }
+
+        function drawAt(x, y, ctx, canvas) {
+            ctx.globalAlpha = brushOpacity / 100;
+            ctx.globalCompositeOperation = blendMode;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (currentTool === 'eraser') {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.globalAlpha = brushOpacity / 100;
+                ctx.strokeStyle = 'rgba(0,0,0,1)';
+                ctx.lineWidth = brushSize * 2;
+                ctx.beginPath();
+                if (lastDrawPos) ctx.moveTo(lastDrawPos.x, lastDrawPos.y);
+                else ctx.moveTo(x, y);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+                return;
+            }
+
+            if (currentTool === 'fill') {
+                return;
+            }
+
+            // 使用自定义笔刷纹理（如果已导入）
+            if (customBrushImage && currentTool === 'brush') {
+                ctx.drawImage(customBrushImage, x - brushSize/2, y - brushSize/2, brushSize, brushSize);
+                return;
+            }
+
+            ctx.strokeStyle = brushColor;
+            ctx.lineWidth = brushSize;
+
+            switch (currentTool) {
+                case 'pencil':
+                    ctx.globalAlpha = brushOpacity / 100;
+                    break;
+                case 'pen':
+                    ctx.globalAlpha = brushOpacity / 100;
+                    break;
+                case 'marker':
+                    ctx.globalAlpha = (brushOpacity / 100) * 0.7;
+                    ctx.lineWidth = brushSize * 1.5;
+                    break;
+                case 'airbrush':
+                    ctx.globalAlpha = (brushOpacity / 100) * 0.3;
+                    ctx.lineWidth = brushSize * 2;
+                    break;
+                case 'watercolor':
+                    ctx.globalAlpha = (brushOpacity / 100) * 0.5;
+                    ctx.lineWidth = brushSize * 1.8;
+                    break;
+                case 'smudge':
+                    ctx.globalAlpha = (brushOpacity / 100) * 0.3;
+                    ctx.lineWidth = brushSize * 1.2;
+                    break;
+                default:
+                    ctx.globalAlpha = brushOpacity / 100;
+            }
+
+            ctx.beginPath();
+            if (lastDrawPos) ctx.moveTo(lastDrawPos.x, lastDrawPos.y);
+            else ctx.moveTo(x, y);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+        }
+
+        function fillAt(x, y, ctx, canvas) {
+            const layer = getSelectedLayer();
+            if (!layer) return;
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = brushOpacity / 100;
+            ctx.fillStyle = brushColor;
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imageData.data;
+            const startIdx = (Math.floor(y) * canvas.width + Math.floor(x)) * 4;
+            const targetColor = [data[startIdx], data[startIdx+1], data[startIdx+2], data[startIdx+3]];
+            const fillColor = hexToRgb(brushColor);
+            if (fillColor[0] === targetColor[0] && fillColor[1] === targetColor[1] && fillColor[2] === targetColor[2] && targetColor[3] === 0) return;
+            floodFill(data, Math.floor(x), Math.floor(y), canvas.width, canvas.height, targetColor, fillColor, brushOpacity / 100);
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        function floodFill(data, x, y, w, h, target, fill, alpha) {
+            const stack = [[x, y]];
+            while (stack.length > 0) {
+                const [cx, cy] = stack.pop();
+                if (cx < 0 || cx >= w || cy < 0 || cy >= h) continue;
+                const idx = (cy * w + cx) * 4;
+                if (Math.abs(data[idx] - target[0]) > 30 || Math.abs(data[idx+1] - target[1]) > 30 || Math.abs(data[idx+2] - target[2]) > 30) continue;
+                data[idx] = data[idx] * (1 - alpha) + fill[0] * alpha;
+                data[idx+1] = data[idx+1] * (1 - alpha) + fill[1] * alpha;
+                data[idx+2] = data[idx+2] * (1 - alpha) + fill[2] * alpha;
+                data[idx+3] = 255;
+                stack.push([cx+1, cy], [cx-1, cy], [cx, cy+1], [cx, cy-1]);
+            }
+        }
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? [parseInt(result[1], 16), parseInt(result[2], 16), parseInt(result[3], 16)] : [0,0,0];
+        }
+
+        function syncDrawingToLayer() {
+            const layer = getSelectedLayer();
+            if (!layer) return;
+            layer.drawingCtx.clearRect(0, 0, layer.drawingCanvas.width, layer.drawingCanvas.height);
+            layer.drawingCtx.drawImage(drawingCanvas, 0, 0);
+            layer.texture.needsUpdate = true;
+        }
+
+        // ==================== 颜色系统 ====================
+        let hue = 0, sat = 0, val = 0;
+        function updateColorFromHSV() {
+            brushColor = hsvToHex(hue, sat / 100, val / 100);
+            document.getElementById('colorPreview').style.background = brushColor;
+            document.getElementById('hueVal').textContent = hue + '°';
+            document.getElementById('satVal').textContent = sat + '%';
+            document.getElementById('valVal').textContent = val + '%';
+        }
+        function hsvToHex(h, s, v) {
+            const c = v * s;
+            const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+            const m = v - c;
+            let r = 0, g = 0, b = 0;
+            if (h < 60) { r = c; g = x; }
+            else if (h < 120) { r = x; g = c; }
+            else if (h < 180) { g = c; b = x; }
+            else if (h < 240) { g = x; b = c; }
+            else if (h < 300) { r = x; b = c; }
+            else { r = c; b = x; }
+            const rh = Math.round((r + m) * 255).toString(16).padStart(2, '0');
+            const gh = Math.round((g + m) * 255).toString(16).padStart(2, '0');
+            const bh = Math.round((b + m) * 255).toString(16).padStart(2, '0');
+            return '#' + rh + gh + bh;
+        }
+        function rgbToHsv(r, g, b) {
+            r /= 255; g /= 255; b /= 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b), diff = max - min;
+            let h = 0;
+            if (diff > 0) {
+                if (max === r) h = 60 * (((g - b) / diff) % 6);
+                else if (max === g) h = 60 * (((b - r) / diff) + 2);
+                else h = 60 * (((r - g) / diff) + 4);
+            }
+            const s = max > 0 ? diff / max : 0;
+            return [h, s, max];
+        }
+
+        // ==================== 时间轴系统 ====================
+        function addKeyframe() {
+            const layer = getSelectedLayer();
+            if (!layer) return alert('请先选择图层');
+            syncDrawingToLayer();
+            const time = Math.round(currentTime * 10) / 10;
+            const imageData = layer.drawingCanvas.toDataURL();
+            const existing = layer.keyframes.find(kf => kf.time === time);
+            if (existing) existing.imageData = imageData;
+            else layer.keyframes.push({ time, imageData });
+            layer.keyframes.sort((a, b) => a.time - b.time);
+            updateTimelineUI();
+        }
+
+        function updateTimelineUI() {
+            const track = document.getElementById('timelineTrack');
+            const playhead = document.getElementById('playhead');
+            track.innerHTML = '';
+            track.appendChild(playhead);
+            const layer = getSelectedLayer();
+            if (!layer || layer.keyframes.length === 0) return;
+            layer.keyframes.forEach(kf => {
+                const dot = document.createElement('div');
+                dot.className = 'keyframe-dot' + (Math.abs(kf.time - currentTime) < 0.05 ? ' active' : '');
+                dot.style.left = (kf.time * 80 * timelineZoom) + 'px';
+                dot.title = 't=' + kf.time.toFixed(1) + 's';
+                dot.addEventListener('mousedown', (e) => {
+                    e.stopPropagation();
+                    // 拖动关键帧
+                    const startX = e.clientX;
+                    const startTime = kf.time;
+                    const onMove = (ev) => {
+                        const dx = ev.clientX - startX;
+                        const newTime = Math.max(0, startTime + dx / (80 * timelineZoom));
+                        kf.time = Math.round(newTime * 10) / 10;
+                        dot.style.left = (kf.time * 80 * timelineZoom) + 'px';
+                        dot.title = 't=' + kf.time.toFixed(1) + 's';
+                    };
+                    const onUp = () => {
+                        document.removeEventListener('mousemove', onMove);
+                        document.removeEventListener('mouseup', onUp);
+                        layer.keyframes.sort((a, b) => a.time - b.time);
+                        updateTimelineUI();
+                    };
+                    document.addEventListener('mousemove', onMove);
+                    document.addEventListener('mouseup', onUp);
+                });
+                dot.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    currentTime = kf.time;
+                    updatePlayhead();
+                    loadKeyframe(layer, kf);
+                });
+                track.appendChild(dot);
+            });
+            updatePlayhead();
+        }
+
+        function updatePlayhead() {
+            const playhead = document.getElementById('playhead');
+            playhead.style.left = (currentTime * 80 * timelineZoom) + 'px';
+            document.getElementById('currentTime').textContent = currentTime.toFixed(1) + 's';
+        }
+
+        function loadKeyframe(layer, kf) {
+            const img = new Image();
+            img.onload = () => {
+                layer.drawingCtx.clearRect(0, 0, layer.drawingCanvas.width, layer.drawingCanvas.height);
+                layer.drawingCtx.drawImage(img, 0, 0);
+                layer.texture.needsUpdate = true;
+                const dCanvas = document.getElementById('drawingCanvas');
+                dCanvas.width = layer.drawingCanvas.width;
+                dCanvas.height = layer.drawingCanvas.height;
+                const dCtx = dCanvas.getContext('2d');
+                dCtx.clearRect(0, 0, dCanvas.width, dCanvas.height);
+                dCtx.drawImage(img, 0, 0);
+                if (fullscreenDrawing.classList.contains('active')) {
+                    fullscreenCtx.clearRect(0, 0, fullscreenCanvas.width, fullscreenCanvas.height);
+                    fullscreenCtx.drawImage(img, 0, 0);
+                }
+            };
+            img.src = kf.imageData;
+        }
+
+        function playAnimation() {
+            if (playing) return;
+            const layer = getSelectedLayer();
+            if (!layer || layer.keyframes.length === 0) return;
+            playing = true;
+            const keyframes = layer.keyframes.sort((a, b) => a.time - b.time);
+            const duration = keyframes[keyframes.length - 1].time;
+            function tick() {
+                if (!playing) return;
+                currentTime += 0.1;
+                if (currentTime > duration) currentTime = 0;
+                updatePlayhead();
+                let currentKf = keyframes[0];
+                for (const kf of keyframes) if (currentTime >= kf.time) currentKf = kf;
+                loadKeyframe(layer, currentKf);
+                setTimeout(tick, 100);
+            }
+            tick();
+        }
+
+        function stopAnimation() { playing = false; }
+
+        // 洋葱皮显示
+        function applyOnionSkin() {
+            if (!onionSkinEnabled) {
+                // 移除洋葱皮层
+                const existing = document.querySelectorAll('.onion-layer');
+                existing.forEach(el => el.remove());
+                return;
+            }
+            const layer = getSelectedLayer();
+            if (!layer || layer.keyframes.length < 2) return;
+            const keyframes = layer.keyframes.sort((a, b) => a.time - b.time);
+            const currentIdx = keyframes.findIndex(kf => kf.time >= currentTime - 0.01);
+            const prevKf = keyframes[Math.max(0, currentIdx - 1)];
+            const nextKf = keyframes[Math.min(keyframes.length - 1, currentIdx + 1)];
+            
+            // 移除旧的
+            document.querySelectorAll('.onion-layer').forEach(el => el.remove());
+            // 在drawingCanvas上叠加前帧和后帧的半透明图像
+            const canvas = document.getElementById('drawingCanvas');
+            if (prevKf && prevKf.time !== keyframes[currentIdx]?.time) {
+                addOnionImage(canvas, prevKf.imageData, 0.3, 'red');
+            }
+            if (nextKf && nextKf.time !== keyframes[currentIdx]?.time) {
+                addOnionImage(canvas, nextKf.imageData, 0.3, 'green');
+            }
+        }
+
+        function addOnionImage(canvas, imageData, alpha, color) {
+            const img = new Image();
+            img.onload = () => {
+                const ctx = canvas.getContext('2d');
+                const tempCanvas = document.createElement('canvas');
+                tempCanvas.width = canvas.width;
+                tempCanvas.height = canvas.height;
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCtx.drawImage(img, 0, 0);
+                // 应用颜色叠加
+                tempCtx.globalCompositeOperation = 'source-atop';
+                tempCtx.fillStyle = color;
+                tempCtx.globalAlpha = alpha;
+                tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+                // 绘制到主画布
+                ctx.globalAlpha = alpha;
+                ctx.drawImage(tempCanvas, 0, 0);
+                ctx.globalAlpha = 1;
+            };
+            img.src = imageData;
+        }
+
+        // ==================== 3D 模型系统 ====================
+        function importModel(file) {
+            const url = URL.createObjectURL(file);
+            const ext = file.name.split('.').pop().toLowerCase();
+            let loader;
+            switch (ext) {
+                case 'gltf': case 'glb': loader = new GLTFLoader(); break;
+                case 'fbx': loader = new FBXLoader(); break;
+                case 'obj': loader = new OBJLoader(); break;
+                case 'dae': loader = new ColladaLoader(); break;
+                case 'stl': loader = new STLLoader(); break;
+                case 'ply': loader = new PLYLoader(); break;
+                default: alert('不支持的格式'); return;
+            }
+            loader.load(url, (asset) => {
+                const model = asset.scene || asset;
+                const box = new THREE.Box3().setFromObject(model);
+                const size = box.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+                if (maxDim > 0.01) model.scale.setScalar(1.8 / maxDim);
+                model.position.set(0, 0, 0);
+                scene.add(model);
+                const modelData = {
+                    id: 'm3d_' + Date.now() + Math.random().toString(36).substr(2,5),
+                    name: file.name,
+                    root: model,
+                    children: []
+                };
+                // 收集所有子mesh用于拆分
+                model.traverse(node => {
+                    if (node.isMesh) {
+                        modelData.children.push(node);
+                        node.userData.modelId = modelData.id;
+                    }
+                });
+                models3d.push(modelData);
+                URL.revokeObjectURL(url);
+            });
+        }
+
+        function toggleWireframe() {
+            models3d.forEach(m => {
+                m.root.traverse(node => {
+                    if (node.isMesh) node.material.wireframe = !node.material.wireframe;
+                });
+            });
+        }
+
+        function toggleExplodeMode() {
+            explodeMode = !explodeMode;
+            document.getElementById('toggleExplode').classList.toggle('accent2', explodeMode);
+            if (explodeMode) {
+                // 为每个子mesh创建独立的可移动组
+                models3d.forEach(m => {
+                    m.children.forEach(mesh => {
+                        // 保存原始位置
+                        if (!mesh.userData.origPos) mesh.userData.origPos = mesh.position.clone();
+                        mesh.userData.isExploded = true;
+                    });
+                });
+                alert('拆分模式已开启：点击模型部件可单独移动（使用右侧变换面板）');
+            } else {
+                // 重置位置
+                models3d.forEach(m => {
+                    m.children.forEach(mesh => {
+                        if (mesh.userData.origPos) mesh.position.copy(mesh.userData.origPos);
+                    });
+                });
+            }
+        }
+
+        function resetModels() {
+            models3d.forEach(m => {
+                m.root.position.set(0, 0, 0);
+                m.root.rotation.set(0, 0, 0);
+                m.root.scale.setScalar(1);
+                m.children.forEach(mesh => {
+                    if (mesh.userData.origPos) mesh.position.copy(mesh.userData.origPos);
+                    mesh.rotation.set(0, 0, 0);
+                });
+            });
+        }
+
+        // ==================== 背景颜色 ====================
+        function setBackgroundColor(color) {
+            scene.background = new THREE.Color(color);
+        }
+
+        // ==================== 变换面板 ====================
+        function updateTransformVals() {
+            const layer = getSelectedLayer();
+            if (!layer) return;
+            document.getElementById('layerPosXVal').textContent = layer.mesh.position.x.toFixed(1);
+            document.getElementById('layerPosYVal').textContent = layer.mesh.position.y.toFixed(1);
+            document.getElementById('layerPosZVal').textContent = layer.mesh.position.z.toFixed(1);
+            document.getElementById('layerRotXVal').textContent = THREE.MathUtils.radToDeg(layer.mesh.rotation.x).toFixed(0) + '°';
+            document.getElementById('layerRotYVal').textContent = THREE.MathUtils.radToDeg(layer.mesh.rotation.y).toFixed(0) + '°';
+            document.getElementById('layerRotZVal').textContent = THREE.MathUtils.radToDeg(layer.mesh.rotation.z).toFixed(0) + '°';
+            document.getElementById('layerScaleVal').textContent = layer.mesh.scale.x.toFixed(1);
+            document.getElementById('layerOpacityVal').textContent = layer.mesh.material.opacity.toFixed(2);
+        }
+
+        // ==================== 导出 ====================
+        function exportPNG() {
+            renderer.render(scene, camera);
+            const link = document.createElement('a');
+            link.download = 'frame_' + currentTime.toFixed(1) + '.png';
+            link.href = renderer.domElement.toDataURL('image/png');
+            link.click();
+        }
+
+        function exportJSON() {
+            const data = {
+                layers: layers.map(l => ({
+                    name: l.name,
+                    keyframes: l.keyframes,
+                    transform: {
+                        position: { x: l.mesh.position.x, y: l.mesh.position.y, z: l.mesh.position.z },
+                        rotation: { x: l.mesh.rotation.x, y: l.mesh.rotation.y, z: l.mesh.rotation.z },
+                        scale: l.mesh.scale.x,
+                        opacity: l.mesh.material.opacity
+                    }
+                }))
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.download = 'project.json';
+            link.href = URL.createObjectURL(blob);
+            link.click();
+        }
+
+        function exportSequence() {
+            const layer = getSelectedLayer();
+            if (!layer) return;
+            layer.keyframes.forEach((kf, i) => {
+                setTimeout(() => {
+                    const link = document.createElement('a');
+                    link.download = `frame_${i}_t${kf.time}.png`;
+                    link.href = kf.imageData;
+                    link.click();
+                }, i * 300);
+            });
+        }
+
+        function exportGIF() {
+            // 简单导出：将所有关键帧图像生成一个GIF（需要使用gif.js库，这里仅提示）
+            alert('GIF导出需要引入gif.js库，当前仅导出序列帧。请使用序列帧导出。');
+        }
+
+        // ==================== 全屏绘画模式 ====================
+        const fullscreenDrawing = document.getElementById('fullscreenDrawing');
+
+        function enterFullscreen() {
+            const layer = getSelectedLayer();
+            if (!layer) return;
+            fullscreenDrawing.classList.add('active');
+            fullscreenCanvas.width = 1200;
+            fullscreenCanvas.height = 800;
+            const img = new Image();
+            img.onload = () => {
+                fullscreenCtx.clearRect(0, 0, fullscreenCanvas.width, fullscreenCanvas.height);
+                fullscreenCtx.drawImage(img, 0, 0);
+            };
+            img.src = layer.drawingCanvas.toDataURL();
+            document.getElementById('fullscreenLayerName').textContent = '当前图层：' + layer.name;
+        }
+
+        function exitFullscreen() {
+            fullscreenDrawing.classList.remove('active');
+            syncDrawingToLayer();
+        }
+
+        // ==================== 初始化事件 ====================
+        function initEvents() {
+            // 模式切换
+            document.getElementById('mode2d').addEventListener('click', () => {
+                currentMode = '2d';
+                document.getElementById('mode2d').classList.add('primary');
+                document.getElementById('mode3d').classList.remove('accent2');
+                if (selectedLayerId) document.getElementById('drawingSection').style.display = 'block';
+            });
+            document.getElementById('mode3d').addEventListener('click', () => {
+                currentMode = '3d';
+                document.getElementById('mode3d').classList.add('accent2');
+                document.getElementById('mode2d').classList.remove('primary');
+            });
+            document.getElementById('fullscreenBtn').addEventListener('click', enterFullscreen);
+            document.getElementById('exitFullscreen').addEventListener('click', exitFullscreen);
+            document.getElementById('fullscreenPrevLayer').addEventListener('click', () => switchLayer(-1));
+            document.getElementById('fullscreenNextLayer').addEventListener('click', () => switchLayer(1));
+            document.getElementById('fullscreenUndo').addEventListener('click', undo);
+            document.getElementById('fullscreenRedo').addEventListener('click', redo);
+
+            // 图层管理
+            document.getElementById('addLayer').addEventListener('click', () => {
+                const depth = -layers.length * 0.5;
+                const layer = createLayer('图层' + (layers.length + 1), depth, 1);
+                selectLayer(layer.id);
+            });
+            document.getElementById('deleteLayer').addEventListener('click', () => {
+                if (selectedLayerId) deleteLayer(selectedLayerId);
+            });
+            document.getElementById('duplicateLayer').addEventListener('click', () => {
+                const layer = getSelectedLayer();
+                if (!layer) return;
+                const newLayer = createLayer(layer.name + '_副本', layer.depth + 0.3, layer.scale);
+                newLayer.drawingCtx.drawImage(layer.drawingCanvas, 0, 0);
+                newLayer.texture.needsUpdate = true;
+                newLayer.keyframes = layer.keyframes.map(kf => ({ ...kf }));
+                selectLayer(newLayer.id);
+            });
+
+            // 绘画工具
+            document.getElementById('undoBtn').addEventListener('click', undo);
+            document.getElementById('redoBtn').addEventListener('click', redo);
+            document.getElementById('clearCanvas').addEventListener('click', () => {
+                pushUndo();
+                drawingCtx.clearRect(0, 0, drawingCanvas.width, drawingCanvas.height);
+                syncDrawingToLayer();
+                if (fullscreenDrawing.classList.contains('active')) {
+                    fullscreenCtx.clearRect(0, 0, fullscreenCanvas.width, fullscreenCanvas.height);
+                }
+            });
+            document.getElementById('fillCanvas').addEventListener('click', () => {
+                currentTool = 'fill';
+                initBrushGroup();
+            });
+            document.getElementById('pickColor').addEventListener('click', () => {
+                currentTool = 'brush';
+                initBrushGroup();
+            });
+            document.getElementById('importBrush').addEventListener('click', () => document.getElementById('brushFile').click());
+            document.getElementById('brushFile').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const img = new Image();
+                img.src = URL.createObjectURL(file);
+                img.onload = () => {
+                    customBrushImage = img;
+                    alert('自定义笔刷已加载，请使用画笔工具体验');
+                };
+                e.target.value = '';
+            });
+
+            // 颜色系统
+            document.getElementById('hueSlider').addEventListener('input', (e) => { hue = parseInt(e.target.value); updateColorFromHSV(); });
+            document.getElementById('satSlider').addEventListener('input', (e) => { sat = parseInt(e.target.value); updateColorFromHSV(); });
+            document.getElementById('valSlider').addEventListener('input', (e) => { val = parseInt(e.target.value); updateColorFromHSV(); });
+            document.getElementById('colorPreview').addEventListener('click', () => {
+                const input = document.createElement('input');
+                input.type = 'color';
+                input.value = brushColor;
+                input.style.position = 'fixed';
+                input.style.opacity = '0';
+                document.body.appendChild(input);
+                input.click();
+                input.addEventListener('input', (e) => {
+                    brushColor = e.target.value;
+                    document.getElementById('colorPreview').style.background = brushColor;
+                    const rgb = hexToRgb(brushColor);
+                    const hsv = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+                    hue = hsv[0]; sat = hsv[1] * 100; val = hsv[2] * 100;
+                    document.getElementById('hueSlider').value = hue;
+                    document.getElementById('satSlider').value = sat;
+                    document.getElementById('valSlider').value = val;
+                    updateColorFromHSV();
+                });
+                document.body.removeChild(input);
+            });
+
+            // 画笔参数
+            document.getElementById('brushSize').addEventListener('input', (e) => { brushSize = parseInt(e.target.value); document.getElementById('brushSizeVal').textContent = brushSize; });
+            document.getElementById('brushOpacity').addEventListener('input', (e) => { brushOpacity = parseInt(e.target.value); document.getElementById('brushOpacityVal').textContent = brushOpacity + '%'; });
+            document.getElementById('brushFlow').addEventListener('input', (e) => { brushFlow = parseInt(e.target.value); document.getElementById('brushFlowVal').textContent = brushFlow + '%'; });
+            document.getElementById('brushHardness').addEventListener('input', (e) => { brushHardness = parseInt(e.target.value); document.getElementById('brushHardnessVal').textContent = brushHardness + '%'; });
+            document.getElementById('blendMode').addEventListener('change', (e) => { blendMode = e.target.value; });
+
+            // 时间轴
+            document.getElementById('addKeyframe').addEventListener('click', addKeyframe);
+            document.getElementById('playAnim').addEventListener('click', playAnimation);
+            document.getElementById('stopAnim').addEventListener('click', stopAnimation);
+            document.getElementById('prevKeyframe').addEventListener('click', () => {
+                const layer = getSelectedLayer();
+                if (!layer) return;
+                const kfs = layer.keyframes.sort((a,b) => a.time - b.time);
+                const prev = kfs.filter(k => k.time < currentTime - 0.01).pop();
+                if (prev) { currentTime = prev.time; loadKeyframe(layer, prev); updateTimelineUI(); updatePlayhead(); }
+            });
+            document.getElementById('nextKeyframe').addEventListener('click', () => {
+                const layer = getSelectedLayer();
+                if (!layer) return;
+                const kfs = layer.keyframes.sort((a,b) => a.time - b.time);
+                const next = kfs.find(k => k.time > currentTime + 0.01);
+                if (next) { currentTime = next.time; loadKeyframe(layer, next); updateTimelineUI(); updatePlayhead(); }
+            });
+            document.getElementById('onionSkinToggle').addEventListener('change', (e) => {
+                onionSkinEnabled = e.target.checked;
+                applyOnionSkin();
+            });
+            document.getElementById('timelineZoom').addEventListener('input', (e) => {
+                timelineZoom = parseFloat(e.target.value);
+                updateTimelineUI();
+            });
+            document.getElementById('zoomIn').addEventListener('click', () => {
+                timelineZoom = Math.min(5, timelineZoom + 0.2);
+                document.getElementById('timelineZoom').value = timelineZoom;
+                updateTimelineUI();
+            });
+            document.getElementById('zoomOut').addEventListener('click', () => {
+                timelineZoom = Math.max(0.1, timelineZoom - 0.2);
+                document.getElementById('timelineZoom').value = timelineZoom;
+                updateTimelineUI();
+            });
+
+            // 3D模型
+            document.getElementById('importModel').addEventListener('click', () => document.getElementById('modelFile').click());
+            document.getElementById('modelFile').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) importModel(file);
+                e.target.value = '';
+            });
+            document.getElementById('toggleWireframe').addEventListener('click', toggleWireframe);
+            document.getElementById('toggleExplode').addEventListener('click', toggleExplodeMode);
+            document.getElementById('resetModels').addEventListener('click', resetModels);
+
+            // 背景颜色
+            document.querySelectorAll('.bg-color-btn').forEach(btn => {
+                btn.addEventListener('click', () => setBackgroundColor(btn.dataset.color));
+            });
+            document.getElementById('bgColorPicker').addEventListener('input', (e) => setBackgroundColor(e.target.value));
+
+            // 导出
+            document.getElementById('exportPNG').addEventListener('click', exportPNG);
+            document.getElementById('exportJSON').addEventListener('click', exportJSON);
+            document.getElementById('exportSequence').addEventListener('click', exportSequence);
+            document.getElementById('exportGIF').addEventListener('click', exportGIF);
+
+            // 变换面板
+            const posControls = [
+                ['layerPosX', 'layerPosXVal', 'position', 'x'],
+                ['layerPosY', 'layerPosYVal', 'position', 'y'],
+                ['layerPosZ', 'layerPosZVal', 'position', 'z'],
+                ['layerScale', 'layerScaleVal', 'scale', 'x'],
+                ['layerOpacity', 'layerOpacityVal', 'material', 'opacity'],
+            ];
+            posControls.forEach(([id, valId, target, prop]) => {
+                document.getElementById(id).addEventListener('input', () => {
+                    const layer = getSelectedLayer();
+                    if (!layer) return;
+                    const val = parseFloat(document.getElementById(id).value);
+                    if (target === 'material') layer.mesh.material.opacity = val;
+                    else layer.mesh[target][prop] = val;
+                    updateTransformVals();
+                });
+            });
+            [['layerRotX', 'layerRotXVal', 'x'], ['layerRotY', 'layerRotYVal', 'y'], ['layerRotZ', 'layerRotZVal', 'z']].forEach(([id, valId, axis]) => {
+                document.getElementById(id).addEventListener('input', () => {
+                    const layer = getSelectedLayer();
+                    if (!layer) return;
+                    const deg = parseFloat(document.getElementById(id).value);
+                    layer.mesh.rotation[axis] = THREE.MathUtils.degToRad(deg);
+                    updateTransformVals();
+                });
+            });
+
+            // 3D场景点击选择图层或模型
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+            canvas3d.addEventListener('click', (e) => {
+                const rect = canvas3d.getBoundingClientRect();
+                mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+                const layerMeshes = layers.map(l => l.mesh);
+                const modelMeshes = [];
+                models3d.forEach(m => m.root.traverse(node => { if (node.isMesh) modelMeshes.push(node); }));
+                const targets = explodeMode ? modelMeshes : [...layerMeshes, ...modelMeshes];
+                const intersects = raycaster.intersectObjects(targets, true);
+                if (intersects.length > 0) {
+                    let obj = intersects[0].object;
+                    // 查找图层
+                    while (obj) {
+                        if (obj.userData.isLayer && obj.userData.layerId) {
+                            selectLayer(obj.userData.layerId);
+                            return;
+                        }
+                        if (explodeMode && obj.userData.modelId) {
+                            // 选中模型部件，这里暂未实现部件变换面板
+                            alert('选中模型部件，但暂未实现单独变换');
+                            return;
+                        }
+                        obj = obj.parent;
+                    }
+                }
+            });
+
+            // 绘画事件
+            drawingCanvas.addEventListener('mousedown', (e) => {
+                const pos = getCanvasPos(e, drawingCanvas);
+                isDrawing = true;
+                lastDrawPos = pos;
+                pushUndo();
+                if (currentTool === 'fill') {
+                    fillAt(pos.x, pos.y, drawingCtx, drawingCanvas);
+                    isDrawing = false;
+                    syncDrawingToLayer();
+                    if (fullscreenDrawing.classList.contains('active')) {
+                        fullscreenCtx.drawImage(drawingCanvas, 0, 0);
+                    }
+                    return;
+                }
+                drawAt(pos.x, pos.y, drawingCtx, drawingCanvas);
+            });
+            drawingCanvas.addEventListener('mousemove', (e) => {
+                if (!isDrawing) return;
+                const pos = getCanvasPos(e, drawingCanvas);
+                drawAt(pos.x, pos.y, drawingCtx, drawingCanvas);
+                lastDrawPos = pos;
+                // 同步到全屏画布
+                if (fullscreenDrawing.classList.contains('active')) {
+                    fullscreenCtx.drawImage(drawingCanvas, 0, 0);
+                }
+            });
+            drawingCanvas.addEventListener('mouseup', () => {
+                isDrawing = false;
+                lastDrawPos = null;
+                syncDrawingToLayer();
+            });
+
+            // 全屏画布绘画
+            fullscreenCanvas.addEventListener('mousedown', (e) => {
+                const pos = getCanvasPos(e, fullscreenCanvas);
+                isDrawing = true;
+                lastDrawPos = pos;
+                pushUndo();
+                if (currentTool === 'fill') {
+                    fillAt(pos.x, pos.y, fullscreenCtx, fullscreenCanvas);
+                    isDrawing = false;
+                    // 同步回主画布
+                    const layer = getSelectedLayer();
+                    if (layer) {
+                        layer.drawingCtx.clearRect(0, 0, layer.drawingCanvas.width, layer.drawingCanvas.height);
+                        layer.drawingCtx.drawImage(fullscreenCanvas, 0, 0);
+                        layer.texture.needsUpdate = true;
+                    }
+                    return;
+                }
+                drawAt(pos.x, pos.y, fullscreenCtx, fullscreenCanvas);
+            });
+            fullscreenCanvas.addEventListener('mousemove', (e) => {
+                if (!isDrawing) return;
+                const pos = getCanvasPos(e, fullscreenCanvas);
+                drawAt(pos.x, pos.y, fullscreenCtx, fullscreenCanvas);
+                lastDrawPos = pos;
+                // 实时同步回主画布
+                const layer = getSelectedLayer();
+                if (layer) {
+                    layer.drawingCtx.clearRect(0, 0, layer.drawingCanvas.width, layer.drawingCanvas.height);
+                    layer.drawingCtx.drawImage(fullscreenCanvas, 0, 0);
+                    layer.texture.needsUpdate = true;
+                }
+            });
+            fullscreenCanvas.addEventListener('mouseup', () => {
+                isDrawing = false;
+                lastDrawPos = null;
+                const layer = getSelectedLayer();
+                if (layer) {
+                    layer.drawingCtx.clearRect(0, 0, layer.drawingCanvas.width, layer.drawingCanvas.height);
+                    layer.drawingCtx.drawImage(fullscreenCanvas, 0, 0);
+                    layer.texture.needsUpdate = true;
+                }
+            });
+        }
+
+        function initBrushGroup() {
+            const group = document.getElementById('brushGroup');
+            group.innerHTML = '';
+            const brushTypes = {
+                pencil: { name: '铅笔', emoji: '✏️' },
+                pen: { name: '钢笔', emoji: '🖊️' },
+                marker: { name: '马克笔', emoji: '🖍️' },
+                airbrush: { name: '喷枪', emoji: '💨' },
+                watercolor: { name: '水彩', emoji: '🌊' },
+                eraser: { name: '橡皮', emoji: '🧹' },
+                smudge: { name: '涂抹', emoji: '👆' },
+                fill: { name: '填充', emoji: '🏗' },
+                custom: { name: '自定义', emoji: '🖌' }
+            };
+            Object.entries(brushTypes).forEach(([type, data]) => {
+                const btn = document.createElement('button');
+                btn.className = 'tool-btn' + (type === currentTool ? ' active' : '');
+                btn.title = data.name;
+                btn.textContent = data.emoji;
+                btn.addEventListener('click', () => {
+                    currentTool = type;
+                    group.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                });
+                group.appendChild(btn);
+            });
+        }
+
+        function initTransformControls() {
+            // 已在initEvents中绑定，此处保留空实现
+        }
+
+        // ==================== 动画循环 ====================
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // ==================== 启动 ====================
+        function init() {
+            initBrushGroup();
+            initEvents();
+            const defaultLayer = createLayer('图层1', 0, 1);
+            selectLayer(defaultLayer.id);
+            updateColorFromHSV();
+            animate();
+            window.addEventListener('resize', () => {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            });
+            console.log('🎬 ArtPoser Studio Pro 已启动！');
+        }
+
+        init();
+    </script>
+</body>
+</html>
